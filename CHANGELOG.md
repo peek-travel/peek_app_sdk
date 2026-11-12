@@ -11,8 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `PeekAppSDK.Plugs.IPAllowlist`: a plug for the endpoint that limits configured paths to a list of client addresses. A request to a restricted path from another address gets `403` with `{"error":"Forbidden"}` and a warning log line. Rules are set with `config :peek_app_sdk, PeekAppSDK.Plugs.IPAllowlist, rules: [...]`; `client_ip_header` names the proxy header that carries the client address, and `enforce: false` only logs. To use it, add `plug PeekAppSDK.Plugs.IPAllowlist` to the endpoint before `Plug.Parsers`. Apps that do not add it, or that set no rules, see no change.
 - `posthog_base_url` config: the base URL for PostHog `capture` and `identify` calls. It is `https://us.i.posthog.com` by default, and a `nil` or blank value keeps that default. Use it to send events to a local mock. Apps that do not set it see no change.
-- `config :peek_app_sdk, :extra_frame_ancestors` — a list of origins that `PeekAppSDK.Plugs.PeekAuth.allow_peek_iframe/2` adds to `frame-ancestors`. Each origin must be `https://<host>` with an optional port, or `http://localhost` / `http://127.0.0.1` with an optional port. Another value raises `ArgumentError`. It is empty by default.
+- `config :peek_app_sdk, :extra_frame_ancestors` — a list of origins that `PeekAppSDK.Plugs.PeekAuth.allow_peek_iframe/2` adds to `frame-ancestors`. Each origin must be `https://<host>` with an optional port, or `http://localhost` / `http://127.0.0.1` with an optional port. Another value raises `ArgumentError`, when the SDK starts and on each request. It is empty by default.
 - `PeekAppSDK.Plugs.PeekAuth.peek_frame_ancestors/0` returns the Peek origins that the plug always allows.
+- `PeekAppSDK.Plugs.PeekAuth.frame_ancestors/0` returns all the origins that the plug allows after `'self'`.
 
 ### Changed
 
