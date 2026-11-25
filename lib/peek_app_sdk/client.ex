@@ -85,6 +85,7 @@ defmodule PeekAppSDK.Client do
     case Tesla.request(client(),
            method: method,
            url: url,
+           query: sdk_query_params(),
            body: body_params,
            headers: headers(install_id, config_id, peek_api_key)
          ) do
@@ -137,6 +138,7 @@ defmodule PeekAppSDK.Client do
     case Tesla.request(client(),
            method: method,
            url: url,
+           query: sdk_query_params(),
            body: body_params,
            headers: headers(install_id, nil, peek_api_key)
          ) do
@@ -194,6 +196,46 @@ defmodule PeekAppSDK.Client do
 
   defp check_registry_host(_url), do: {:error, nil}
 
+  @sdk_header_name "x-peek-sdk"
+  @sdk_platform "el"
+
+  @doc """
+  The SDK identifier, `el-<version>`, e.g. `el-1.2.0`.
+
+  It is sent on every request as both the `x-peek-sdk` header and the `sdk`
+  query parameter, so the Peek side can attribute traffic to this package and
+  its version. The format matches the JS (`js-<version>`) and Python
+  (`py-<version>`) SDKs.
+  """
+  @spec sdk_identifier() :: String.t()
+  def sdk_identifier do
+    "#{@sdk_platform}-#{sdk_version()}"
+  end
+
+  @doc """
+  The `x-peek-sdk` header, sent on every outbound request.
+  """
+  @spec sdk_header() :: {String.t(), String.t()}
+  def sdk_header do
+    {@sdk_header_name, sdk_identifier()}
+  end
+
+  @doc """
+  Query parameters appended to every outbound request, including the
+  `PeekAppSDK.InstallationsApi` requests. The API ignores them.
+  """
+  @spec sdk_query_params() :: [sdk: String.t()]
+  def sdk_query_params do
+    [sdk: sdk_identifier()]
+  end
+
+  defp sdk_version do
+    case Application.spec(:peek_app_sdk, :vsn) do
+      nil -> "unknown"
+      vsn -> to_string(vsn)
+    end
+  end
+
   def operation_name(query) do
     regex = ~r/\b(query|mutation|subscription)\s+(\w+)/
 
@@ -225,13 +267,14 @@ defmodule PeekAppSDK.Client do
   end
 
   def headers(install_id, config_id, nil) do
-    [x_peek_auth_header(install_id, config_id)]
+    [x_peek_auth_header(install_id, config_id), sdk_header()]
   end
 
   def headers(install_id, config_id, peek_api_key) do
     [
       x_peek_auth_header(install_id, config_id),
-      {"pk-api-key", peek_api_key}
+      {"pk-api-key", peek_api_key},
+      sdk_header()
     ]
   end
 

@@ -77,6 +77,7 @@ defmodule PeekAppSDK.InstallationsApi do
     Tesla.request(Client.client(),
       method: method,
       url: url,
+      query: Client.sdk_query_params(),
       body: body,
       headers: Client.headers(install_id, config_id, config.peek_api_key)
     )

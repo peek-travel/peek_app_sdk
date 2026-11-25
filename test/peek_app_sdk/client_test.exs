@@ -33,6 +33,27 @@ defmodule PeekAppSDK.ClientTest do
       assert {:ok, ^response_data} = Client.query_peek_pro(install_id, query, variables)
     end
 
+    test "sends the sdk identifier as the x-peek-sdk header and the sdk query param" do
+      version = :peek_app_sdk |> Application.spec(:vsn) |> to_string()
+      identifier = "el-#{version}"
+
+      assert Client.sdk_identifier() == identifier
+      assert identifier =~ ~r/^el-\d+\.\d+\.\d+/
+
+      Tesla.Adapter.Finch
+      |> Mimic.stub(:call, fn env, _opts ->
+        assert {"x-peek-sdk", identifier} in env.headers
+        assert env.query == [sdk: identifier]
+
+        assert Tesla.build_url(env.url, env.query) ==
+                 "https://apps.example.peekapis.com/backoffice-gql/test_app_id/test?sdk=#{identifier}"
+
+        {:ok, %Tesla.Env{status: 200, body: %{data: %{}}}}
+      end)
+
+      assert {:ok, %{}} = Client.query_peek_pro("test_install_id", "query Test { test }")
+    end
+
     test "successfully queries Peek Pro with atom config_id" do
       install_id = "test_install_id"
       query = "query Test { test }"
@@ -240,6 +261,10 @@ defmodule PeekAppSDK.ClientTest do
         assert Enum.any?(env.headers, fn {k, v} ->
                  k == "X-Peek-Auth" && String.starts_with?(v, "Bearer ")
                end)
+
+        assert {"x-peek-sdk", Client.sdk_identifier()} in env.headers
+        assert env.query == [sdk: Client.sdk_identifier()]
+        assert Tesla.build_url(env.url, env.query) == "#{url}?sdk=#{Client.sdk_identifier()}"
 
         {:ok, %Tesla.Env{status: 200, body: response_body}}
       end)

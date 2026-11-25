@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Every request sent by `PeekAppSDK.Client` (`query_peek_pro/4` and `query_platform/4`) and `PeekAppSDK.InstallationsApi` now carries an `x-peek-sdk: el-<version>` header and an `?sdk=el-<version>` query parameter, where the version is the `:peek_app_sdk` application version. The Peek API ignores both; they exist so request logs can attribute a call to this SDK and its version, in the same `<platform>-<version>` format the JS (`js-<version>`) and Python (`py-<version>`) SDKs use. `PeekAppSDK.Client.sdk_identifier/0`, `sdk_header/0` and `sdk_query_params/0` return the identifier, the header and the query params.
+
 ## [2026-11-09]
 
 ### Added

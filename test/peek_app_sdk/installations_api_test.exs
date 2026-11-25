@@ -52,6 +52,23 @@ defmodule PeekAppSDK.InstallationsApiTest do
       assert :ok = InstallationsApi.update_configuration_status(install_id, status, notes)
     end
 
+    test "sends the sdk identifier as the x-peek-sdk header and the sdk query param" do
+      identifier = PeekAppSDK.Client.sdk_identifier()
+
+      Tesla.Adapter.Finch
+      |> Mimic.stub(:call, fn env, _opts ->
+        assert {"x-peek-sdk", identifier} in env.headers
+        assert env.query == [sdk: identifier]
+
+        assert Tesla.build_url(env.url, env.query) ==
+                 "https://apps.example.peekapis.com/installations-api/test_app_id/configuration_status/install_id?sdk=#{identifier}"
+
+        {:ok, %Tesla.Env{status: 200}}
+      end)
+
+      assert :ok = InstallationsApi.update_configuration_status("install_id", "configured")
+    end
+
     test "successfully updates configuration status without notes" do
       install_id = "test_install_456"
       status = "pending"
