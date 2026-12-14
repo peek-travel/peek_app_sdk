@@ -77,6 +77,35 @@ export PEEK_REGISTRY_EXTRA_HOSTS="my-registry.ngrok.app"
 
 The host must match in full, without case. A subdomain of a listed host does not match.
 
+### Restricting paths to known addresses
+
+`PeekAppSDK.Plugs.IPAllowlist` limits configured paths to a list of client addresses. It is for
+server-to-server endpoints whose callers have known addresses. A request from another address gets
+`403` with `{"error":"Forbidden"}`. With no rules configured, the plug does nothing.
+
+Add the plug to the endpoint of the app, before `Plug.Parsers`, so that a refused request is not
+parsed and does not reach authentication:
+
+```elixir
+plug PeekAppSDK.Plugs.IPAllowlist
+```
+
+Then configure the rules, for example in `config/runtime.exs`:
+
+```elixir
+config :peek_app_sdk, PeekAppSDK.Plugs.IPAllowlist,
+  client_ip_header: "fly-client-ip",
+  rules: [
+    {"/registry/api/*", ["192.0.2.10", "192.0.2.11"]},
+    {["/peek-pro/api/on-booking-change"], ["192.0.2.10"]}
+  ]
+```
+
+Behind a proxy, `client_ip_header` must name the header that the proxy sets with the client address
+(`fly-client-ip` on Fly.io). Use `enforce: false` to log the requests that a new rule would refuse
+without refusing them. The module documentation describes the rules, the wildcard, path comparison
+and the limits.
+
 ## Some setup tips:
 
 - `import PeekAppSDK.Plugs.PeekAuth` in router
