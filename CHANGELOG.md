@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `PeekAppSDK.Plugs.IPAllowlist`: a plug for the endpoint that limits configured paths to a list of client addresses. A request to a restricted path from another address gets `403` with `{"error":"Forbidden"}` and a warning log line. Rules are set with `config :peek_app_sdk, PeekAppSDK.Plugs.IPAllowlist, rules: [...]`; `client_ip_header` names the proxy header that carries the client address, and `enforce: false` only logs. To use it, add `plug PeekAppSDK.Plugs.IPAllowlist` to the endpoint before `Plug.Parsers`. Apps that do not add it, or that set no rules, see no change.
 - `posthog_base_url` config: the base URL for PostHog `capture` and `identify` calls. It is `https://us.i.posthog.com` by default, and a `nil` or blank value keeps that default. Use it to send events to a local mock. Apps that do not set it see no change.
 
 ## [2026-11-09]
