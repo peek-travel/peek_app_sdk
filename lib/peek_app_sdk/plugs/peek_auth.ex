@@ -3,7 +3,23 @@ defmodule PeekAppSDK.Plugs.PeekAuth do
 
   require Logger
 
-  @peek_frame_ancestors ["https://*.peek.com", "https://*.peeklabs.com"]
+  # The backoffice hosts of the 3 platforms that put an app in an iframe.
+  # A `*.host` source matches each subdomain of the host, not the host itself.
+  @platform_frame_ancestors [
+    # Peek
+    "https://*.peek.com",
+    "https://*.peeklabs.com",
+    # ACME: prod (acmeticketing.com), sandboxes (acmeticketing.net), local stacks (acmeticketing.dev)
+    "https://*.acmeticketing.com",
+    "https://*.acmeticketing.net",
+    "https://*.acmeticketing.dev",
+    # CNG (ConnectNGo): prod and its staging, demo, qa and training environments
+    "https://*.connectngo.com",
+    "https://*.connectngo-staging.com",
+    "https://*.connectngo-demo.com",
+    "https://*.connectngo-qa.com",
+    "https://*.connectngo-training.com"
+  ]
 
   # An origin: `https://<host>[:port]`, or `http://localhost[:port]` and
   # `http://127.0.0.1[:port]` for local development. No `*`, path, space,
@@ -11,22 +27,27 @@ defmodule PeekAppSDK.Plugs.PeekAuth do
   @origin_regex ~r/\A(?:https:\/\/[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*|http:\/\/(?:localhost|127\.0\.0\.1))(?::([0-9]{1,5}))?\z/
 
   @doc """
-  Lets Peek pages put the app in an iframe.
+  Lets the platform pages put the app in an iframe.
 
-  Sets the `content-security-policy` response header to
-  `frame-ancestors 'self'`, the Peek origins (`peek_frame_ancestors/0`) and the
-  origins in `config :peek_app_sdk, :extra_frame_ancestors`.
+  Sets the `content-security-policy` response header. By default the header is
+  `frame-ancestors 'self' *`: each site can put the app in an iframe.
 
-  The Peek origins are not a full list: each platform environment has its own
-  origin. To add origins, set `:extra_frame_ancestors` to a list of origins.
-  The plug reads it on each request, so you can set it in `config/runtime.exs`:
+  To allow only the platform origins, set `:restrict_frame_ancestors` to `true`.
+  The header is then `frame-ancestors 'self'`, the platform origins
+  (`platform_frame_ancestors/0`: Peek, ACME and CNG) and the origins in
+  `:extra_frame_ancestors`:
 
+      config :peek_app_sdk, :restrict_frame_ancestors, true
       config :peek_app_sdk, :extra_frame_ancestors, ["https://partner.example.com"]
 
-  Each origin must be `https://<host>` with an optional port, or
-  `http://localhost` / `http://127.0.0.1` with an optional port. A wildcard,
+  The plug reads both values on each request, so you can set them in
+  `config/runtime.exs`.
+
+  `:restrict_frame_ancestors` must be `true`, `false` or `nil` (the same as
+  `false`). Each extra origin must be `https://<host>` with an optional port,
+  or `http://localhost` / `http://127.0.0.1` with an optional port. A wildcard,
   a path, a trailing `/` or any other value raises `ArgumentError`. The SDK
-  checks the config when it starts too, so a bad value stops the boot.
+  checks both values when it starts too, so a bad value stops the boot.
   """
   def allow_peek_iframe(conn, _params) do
     sources = Enum.join(["'self'" | frame_ancestors()], " ")
@@ -34,19 +55,46 @@ defmodule PeekAppSDK.Plugs.PeekAuth do
   end
 
   @doc """
-  Returns the origins that `allow_peek_iframe/2` allows after `'self'`: the
-  Peek origins, then the `:extra_frame_ancestors` origins, with no duplicates.
+  Returns the sources that `allow_peek_iframe/2` allows after `'self'`.
 
-  Raises `ArgumentError` when `:extra_frame_ancestors` is not valid.
+  By default this is `["*"]`. When `:restrict_frame_ancestors` is `true`, it
+  is the platform origins, then the `:extra_frame_ancestors` origins, with no
+  duplicates.
+
+  Raises `ArgumentError` when `:restrict_frame_ancestors` or
+  `:extra_frame_ancestors` is not valid. It checks the extra origins also when
+  the restriction is off, so a bad value shows before you turn it on.
   """
   @spec frame_ancestors() :: [String.t()]
-  def frame_ancestors, do: Enum.uniq(@peek_frame_ancestors ++ extra_frame_ancestors())
+  def frame_ancestors do
+    extra = extra_frame_ancestors()
+
+    case restrict_frame_ancestors?() do
+      true -> Enum.uniq(@platform_frame_ancestors ++ extra)
+      false -> ["*"]
+    end
+  end
 
   @doc """
-  Returns the Peek origins that `allow_peek_iframe/2` always allows.
+  Returns the platform origins (Peek, ACME and CNG) that `allow_peek_iframe/2`
+  allows when `:restrict_frame_ancestors` is `true`.
   """
-  @spec peek_frame_ancestors() :: [String.t()]
-  def peek_frame_ancestors, do: @peek_frame_ancestors
+  @spec platform_frame_ancestors() :: [String.t()]
+  def platform_frame_ancestors, do: @platform_frame_ancestors
+
+  defp restrict_frame_ancestors? do
+    case Application.get_env(:peek_app_sdk, :restrict_frame_ancestors) do
+      nil ->
+        false
+
+      restrict when is_boolean(restrict) ->
+        restrict
+
+      other ->
+        raise ArgumentError,
+              "config :peek_app_sdk, :restrict_frame_ancestors must be true or false, got: #{inspect(other)}"
+    end
+  end
 
   defp extra_frame_ancestors do
     case Application.get_env(:peek_app_sdk, :extra_frame_ancestors) do

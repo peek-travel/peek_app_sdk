@@ -9,7 +9,8 @@ defmodule PeekAppSDK.Application do
 
   @impl true
   def start(_type, _args) do
-    # Stop the boot when `:extra_frame_ancestors` is not valid, not on the first request.
+    # Stop the boot when `:restrict_frame_ancestors` or `:extra_frame_ancestors`
+    # is not valid, not on the first request.
     PeekAuth.frame_ancestors()
 
     children = []
