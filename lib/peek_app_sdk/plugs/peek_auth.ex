@@ -3,12 +3,133 @@ defmodule PeekAppSDK.Plugs.PeekAuth do
 
   require Logger
 
+  # The backoffice hosts of the 3 platforms that put an app in an iframe.
+  # A `*.host` source matches each subdomain of the host, not the host itself.
+  @platform_frame_ancestors [
+    # Peek
+    "https://*.peek.com",
+    "https://*.peeklabs.com",
+    # ACME: prod (acmeticketing.com), sandboxes (acmeticketing.net), local stacks (acmeticketing.dev)
+    "https://*.acmeticketing.com",
+    "https://*.acmeticketing.net",
+    "https://*.acmeticketing.dev",
+    # CNG (ConnectNGo): prod and its staging, demo, qa and training environments
+    "https://*.connectngo.com",
+    "https://*.connectngo-staging.com",
+    "https://*.connectngo-demo.com",
+    "https://*.connectngo-qa.com",
+    "https://*.connectngo-training.com"
+  ]
+
+  # An origin: `https://<host>[:port]`, or `http://localhost[:port]` and
+  # `http://127.0.0.1[:port]` for local development. No `*`, path, space,
+  # quote, `,` or `;`. A host label does not start or end with `-`.
+  @origin_regex ~r/\A(?:https:\/\/[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*|http:\/\/(?:localhost|127\.0\.0\.1))(?::([0-9]{1,5}))?\z/
+
   @doc """
-  Allows Peek iframe embedding by setting appropriate CSP headers.
+  Lets the platform pages put the app in an iframe.
+
+  Sets the `content-security-policy` response header. By default the header is
+  `frame-ancestors 'self' *`: each site can put the app in an iframe.
+
+  To allow only the platform origins, set `:restrict_frame_ancestors` to `true`.
+  The header is then `frame-ancestors 'self'`, the platform origins
+  (`platform_frame_ancestors/0`: Peek, ACME and CNG) and the origins in
+  `:extra_frame_ancestors`:
+
+      config :peek_app_sdk, :restrict_frame_ancestors, true
+      config :peek_app_sdk, :extra_frame_ancestors, ["https://partner.example.com"]
+
+  The plug reads both values on each request, so you can set them in
+  `config/runtime.exs`.
+
+  `:restrict_frame_ancestors` must be `true`, `false` or `nil` (the same as
+  `false`). Each extra origin must be `https://<host>` with an optional port,
+  or `http://localhost` / `http://127.0.0.1` with an optional port. A wildcard,
+  a path, a trailing `/` or any other value raises `ArgumentError`. The SDK
+  checks both values when it starts too, so a bad value stops the boot.
   """
   def allow_peek_iframe(conn, _params) do
-    put_resp_header(conn, "content-security-policy", "frame-ancestors 'self' *")
+    sources = Enum.join(["'self'" | frame_ancestors()], " ")
+    put_resp_header(conn, "content-security-policy", "frame-ancestors " <> sources)
   end
+
+  @doc """
+  Returns the sources that `allow_peek_iframe/2` allows after `'self'`.
+
+  By default this is `["*"]`. When `:restrict_frame_ancestors` is `true`, it
+  is the platform origins, then the `:extra_frame_ancestors` origins, with no
+  duplicates.
+
+  Raises `ArgumentError` when `:restrict_frame_ancestors` or
+  `:extra_frame_ancestors` is not valid. It checks the extra origins also when
+  the restriction is off, so a bad value shows before you turn it on.
+  """
+  @spec frame_ancestors() :: [String.t()]
+  def frame_ancestors do
+    extra = extra_frame_ancestors()
+
+    case restrict_frame_ancestors?() do
+      true -> Enum.uniq(@platform_frame_ancestors ++ extra)
+      false -> ["*"]
+    end
+  end
+
+  @doc """
+  Returns the platform origins (Peek, ACME and CNG) that `allow_peek_iframe/2`
+  allows when `:restrict_frame_ancestors` is `true`.
+  """
+  @spec platform_frame_ancestors() :: [String.t()]
+  def platform_frame_ancestors, do: @platform_frame_ancestors
+
+  defp restrict_frame_ancestors? do
+    case Application.get_env(:peek_app_sdk, :restrict_frame_ancestors) do
+      nil ->
+        false
+
+      restrict when is_boolean(restrict) ->
+        restrict
+
+      other ->
+        raise ArgumentError,
+              "config :peek_app_sdk, :restrict_frame_ancestors must be true or false, got: #{inspect(other)}"
+    end
+  end
+
+  defp extra_frame_ancestors do
+    case Application.get_env(:peek_app_sdk, :extra_frame_ancestors) do
+      nil ->
+        []
+
+      origins when is_list(origins) ->
+        Enum.map(origins, &validate_frame_ancestor!/1)
+
+      other ->
+        raise ArgumentError,
+              "config :peek_app_sdk, :extra_frame_ancestors must be a list of origins, got: #{inspect(other)}"
+    end
+  end
+
+  defp validate_frame_ancestor!(origin) do
+    if valid_origin?(origin) do
+      origin
+    else
+      raise ArgumentError,
+            "invalid origin in config :peek_app_sdk, :extra_frame_ancestors: #{inspect(origin)}. " <>
+              "Use https://<host> with an optional port, or http://localhost or " <>
+              "http://127.0.0.1 for local development."
+    end
+  end
+
+  defp valid_origin?(origin) when is_binary(origin) do
+    case Regex.run(@origin_regex, origin) do
+      [_origin] -> true
+      [_origin, port] -> String.to_integer(port) in 1..65_535
+      nil -> false
+    end
+  end
+
+  defp valid_origin?(_origin), do: false
 
   @doc """
   Sets the peek_install_id in the connection assigns based on the token in the request.

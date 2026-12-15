@@ -11,6 +11,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `PeekAppSDK.Plugs.IPAllowlist`: a plug for the endpoint that limits configured paths to a list of client addresses. A request to a restricted path from another address gets `403` with `{"error":"Forbidden"}` and a warning log line. Rules are set with `config :peek_app_sdk, PeekAppSDK.Plugs.IPAllowlist, rules: [...]`; `client_ip_header` names the proxy header that carries the client address, and `enforce: false` only logs. To use it, add `plug PeekAppSDK.Plugs.IPAllowlist` to the endpoint before `Plug.Parsers`. Apps that do not add it, or that set no rules, see no change.
 - `posthog_base_url` config: the base URL for PostHog `capture` and `identify` calls. It is `https://us.i.posthog.com` by default, and a `nil` or blank value keeps that default. Use it to send events to a local mock. Apps that do not set it see no change.
+- `config :peek_app_sdk, :restrict_frame_ancestors` — set it to `true` to limit `PeekAppSDK.Plugs.PeekAuth.allow_peek_iframe/2` to the platform origins. The header is then `content-security-policy: frame-ancestors 'self'`, the Peek, ACME and CNG backoffice origins, and the `:extra_frame_ancestors` origins. It is off by default: the header stays `frame-ancestors 'self' *`. A value that is not `true`, `false` or `nil` raises `ArgumentError`, when the SDK starts and on each request.
+- `config :peek_app_sdk, :extra_frame_ancestors` — a list of origins that `allow_peek_iframe/2` adds when the restriction is on. Each origin must be `https://<host>` with an optional port, or `http://localhost` / `http://127.0.0.1` with an optional port. Another value raises `ArgumentError`, when the SDK starts and on each request, also when the restriction is off. It is empty by default.
+- `PeekAppSDK.Plugs.PeekAuth.platform_frame_ancestors/0` returns the platform origins that the plug allows when the restriction is on.
+- `PeekAppSDK.Plugs.PeekAuth.frame_ancestors/0` returns the sources that the plug allows after `'self'`: `["*"]` by default.
+
+### Upgrading
+
+- No change is necessary. An app that does not set `:restrict_frame_ancestors` keeps `frame-ancestors 'self' *`.
+- Before an app turns on the restriction, make sure that each page that puts the app in an iframe is on a platform origin or in `:extra_frame_ancestors`.
 
 ## [2026-11-09]
 

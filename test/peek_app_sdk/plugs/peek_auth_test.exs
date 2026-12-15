@@ -8,11 +8,25 @@ defmodule PeekAppSDK.Plugs.PeekAuthTest do
   alias PeekAppSDK.Token
 
   describe "allow_peek_iframe/2" do
-    test "adds CSP header" do
-      conn = conn(:get, "/")
-      conn = PeekAuth.allow_peek_iframe(conn, %{})
+    test "allows each site by default" do
+      conn = PeekAuth.allow_peek_iframe(conn(:get, "/"), %{})
 
       assert get_resp_header(conn, "content-security-policy") == ["frame-ancestors 'self' *"]
+    end
+
+    test "platform_frame_ancestors/0 lists the Peek, ACME and CNG origins" do
+      assert PeekAuth.platform_frame_ancestors() == [
+               "https://*.peek.com",
+               "https://*.peeklabs.com",
+               "https://*.acmeticketing.com",
+               "https://*.acmeticketing.net",
+               "https://*.acmeticketing.dev",
+               "https://*.connectngo.com",
+               "https://*.connectngo-staging.com",
+               "https://*.connectngo-demo.com",
+               "https://*.connectngo-qa.com",
+               "https://*.connectngo-training.com"
+             ]
     end
   end
 
